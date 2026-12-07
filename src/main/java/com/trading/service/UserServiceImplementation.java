@@ -83,6 +83,18 @@ public class UserServiceImplementation implements UserService {
 	}
 
 	@Override
+	public User changePassword(User user, String currentPassword, String newPassword) throws UserException {
+		if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.getPassword())) {
+			throw new UserException("Current password is incorrect");
+		}
+		if (newPassword == null || newPassword.length() < 8) {
+			throw new UserException("New password must be at least 8 characters long");
+		}
+		user.setPassword(passwordEncoder.encode(newPassword));
+		return userRepository.save(user);
+	}
+
+	@Override
 	public void sendUpdatePasswordOtp(String email, String otp) {
 
 	}

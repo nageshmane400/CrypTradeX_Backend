@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
 import java.util.UUID;
 
 
@@ -109,6 +110,16 @@ public class UserController {
     }
 
 
+
+    @PatchMapping("/api/users/change-password")
+    public ResponseEntity<ApiResponse> changePassword(
+            @RequestHeader("Authorization") String jwt,
+            @RequestBody Map<String, String> req
+    ) throws UserException {
+        User user = userService.findUserProfileByJwt(jwt);
+        userService.changePassword(user, req.get("currentPassword"), req.get("newPassword"));
+        return ResponseEntity.ok(new ApiResponse("Password updated successfully", true));
+    }
 
     @PatchMapping("/auth/users/reset-password/verify-otp")
     public ResponseEntity<ApiResponse> resetPassword(

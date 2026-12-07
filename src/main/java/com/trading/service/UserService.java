@@ -21,6 +21,8 @@ public interface UserService {
 
 	User updatePassword(User user, String newPassword);
 
+	User changePassword(User user, String currentPassword, String newPassword) throws UserException;
+
 	void sendUpdatePasswordOtp(String email,String otp);
 
 //	void sendPasswordResetEmail(User user);
