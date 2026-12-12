@@ -90,6 +90,26 @@ public class CoinServiceImpl implements CoinService{
 
     }
 
+    @Override
+    public String getOhlcChart(String coinId, int days) throws Exception {
+        String url = "https://api.coingecko.com/api/v3/coins/" + coinId + "/ohlc?vs_currency=usd&days=" + days;
+
+        RestTemplate restTemplate = new RestTemplate();
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            if (API_KEY != null && !API_KEY.isBlank()) {
+                headers.set("x-cg-demo-api-key", API_KEY.trim());
+            }
+
+            HttpEntity<String> entity = new HttpEntity<>(headers);
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            return response.getBody();
+        } catch (HttpClientErrorException | HttpServerErrorException e) {
+            System.err.println("Error fetching OHLC chart: " + e);
+            throw new Exception("Unable to load OHLC candlestick data");
+        }
+    }
+
     private double convertToDouble(Object value) {
         if (value instanceof Integer) {
             return ((Integer) value).doubleValue();
