@@ -35,6 +35,14 @@ public class User {
 
     private String picture;
 
+    private String dateOfBirth;
+    private String nationality;
+    private String address;
+    private String city;
+    private String postcode;
+    private String country;
+    private String preferredCurrency = "USD";
+
     private USER_ROLE role= USER_ROLE.ROLE_USER;
 
 }
