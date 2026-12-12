@@ -139,9 +139,9 @@ public class OrderServiceImplementation implements OrderService {
         );
 
         if (oldAsset == null) {
-            assetService.createAsset(user, orderItem.getCoin(), orderItem.getQuantity());
+            assetService.createAsset(user, orderItem.getCoin(), orderItem.getQuantity(), buyPrice);
         } else {
-            assetService.updateAsset(oldAsset.getId(), quantity);
+            assetService.updateAsset(oldAsset.getId(), quantity, buyPrice);
         }
 
         notificationService.createNotification(
@@ -361,10 +361,9 @@ public class OrderServiceImplementation implements OrderService {
 
             Asset oldAsset = assetService.findAssetByUserIdAndCoinId(user.getId(), coin.getId());
             if (oldAsset == null) {
-                Asset created = assetService.createAsset(user, coin, qty);
-                created.setBuyPrice(livePrice);
+                assetService.createAsset(user, coin, qty, livePrice);
             } else {
-                assetService.updateAsset(oldAsset.getId(), qty);
+                assetService.updateAsset(oldAsset.getId(), qty, livePrice);
             }
 
             notificationService.createNotification(
