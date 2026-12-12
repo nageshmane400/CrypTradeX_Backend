@@ -28,6 +28,9 @@ public class OrderServiceImplementation implements OrderService {
     private OrderItemRepository orderItemRepository;
 
     @Autowired
+    private NotificationService notificationService;
+
+    @Autowired
     public OrderServiceImplementation(OrderRepository orderRepository, AssetService assetService) {
         this.orderRepository = orderRepository;
         this.assetService = assetService;
@@ -141,6 +144,15 @@ public class OrderServiceImplementation implements OrderService {
             assetService.updateAsset(oldAsset.getId(), quantity);
         }
 
+        notificationService.createNotification(
+                null,
+                user.getId(),
+                "ORDER",
+                "BUY Order Executed",
+                "Bought " + quantity + " " + coin.getSymbol().toUpperCase() + " at $" + buyPrice,
+                savedOrder.getPrice()
+        );
+
         return savedOrder;
     }
 
@@ -171,6 +183,16 @@ public class OrderServiceImplementation implements OrderService {
                 if (updatedAsset.getSafeLockedQuantity() <= 0 && updatedAsset.getQuantity() * coin.getCurrentPrice() <= 1) {
                     assetService.deleteAsset(updatedAsset.getId());
                 }
+
+                notificationService.createNotification(
+                        null,
+                        user.getId(),
+                        "ORDER",
+                        "SELL Order Executed",
+                        "Sold " + quantity + " " + coin.getSymbol().toUpperCase() + " at $" + sellPrice,
+                        savedOrder.getPrice()
+                );
+
                 return savedOrder;
             } else {
                 throw new Exception("Insufficient available quantity to sell");
@@ -344,6 +366,16 @@ public class OrderServiceImplementation implements OrderService {
             } else {
                 assetService.updateAsset(oldAsset.getId(), qty);
             }
+
+            notificationService.createNotification(
+                    null,
+                    user.getId(),
+                    "ORDER",
+                    order.getExecutionType() + " BUY Order Filled",
+                    "Auto-filled BUY of " + qty + " " + coin.getSymbol().toUpperCase() + " at $" + livePrice,
+                    actualTotal
+            );
+
             return savedOrder;
         } else if (order.getOrderType() == OrderType.SELL) {
             Asset asset = assetService.findAssetByUserIdAndCoinId(user.getId(), coin.getId());
@@ -365,7 +397,18 @@ public class OrderServiceImplementation implements OrderService {
             order.setPrice(actualTotal);
             order.setStatus(OrderStatus.SUCCESS);
             order.setTimestamp(LocalDateTime.now());
-            return orderRepository.save(order);
+            Order savedOrder = orderRepository.save(order);
+
+            notificationService.createNotification(
+                    null,
+                    user.getId(),
+                    "ORDER",
+                    order.getExecutionType() + " SELL Order Filled",
+                    "Auto-filled SELL of " + qty + " " + coin.getSymbol().toUpperCase() + " at $" + livePrice,
+                    actualTotal
+            );
+
+            return savedOrder;
         }
 
         return order;

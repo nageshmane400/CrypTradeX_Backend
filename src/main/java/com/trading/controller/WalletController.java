@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -30,6 +31,9 @@ public class WalletController {
 
     @Autowired
     private PaymentService paymentService;
+
+    @Autowired
+    private NotificationService notificationService;
 
 
     @GetMapping("/api/wallet")
@@ -73,6 +77,14 @@ public class WalletController {
         Boolean status = paymentService.ProccedPaymentOrder(order, paymentId);
         if (Boolean.TRUE.equals(status)) {
             wallet = walleteService.addBalanceToWallet(wallet, order.getAmount());
+            notificationService.createNotification(
+                    null,
+                    user.getId(),
+                    "DEPOSIT",
+                    "Wallet Top-Up Successful",
+                    "Added $" + order.getAmount() + " to your wallet.",
+                    BigDecimal.valueOf(order.getAmount())
+            );
         }
 
         return new ResponseEntity<>(wallet, HttpStatus.OK);
@@ -87,6 +99,18 @@ public class WalletController {
 
         Wallet wallet = walleteService.walletToWalletTransfer(senderUser, reciverWallet, req.getAmount());
         walletTransactionService.createTransaction(wallet, WalletTransactionType.WALLET_TRANSFER, reciverWallet.getId().toString(), req.getPurpose(), -req.getAmount());
+
+        if (reciverWallet.getUser() != null) {
+            notificationService.createNotification(
+                    senderUser.getId(),
+                    reciverWallet.getUser().getId(),
+                    "WALLET_TRANSFER",
+                    "Funds Received",
+                    "You received $" + req.getAmount() + " from " + senderUser.getFullName()
+                            + (req.getPurpose() != null && !req.getPurpose().isBlank() ? " (" + req.getPurpose() + ")" : ""),
+                    BigDecimal.valueOf(req.getAmount())
+            );
+        }
 
         return new ResponseEntity<>(wallet, HttpStatus.OK);
     }

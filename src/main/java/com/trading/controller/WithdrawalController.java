@@ -5,6 +5,7 @@ import com.trading.modal.User;
 import com.trading.modal.Wallet;
 import com.trading.modal.WalletTransaction;
 import com.trading.modal.Withdrawal;
+import com.trading.service.NotificationService;
 import com.trading.service.UserService;
 import com.trading.service.WalletService;
 import com.trading.service.WalletTransactionService;
@@ -15,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 @RestController
@@ -31,6 +33,9 @@ public class WithdrawalController {
 
     @Autowired
     private WalletTransactionService walletTransactionService;
+
+    @Autowired
+    private NotificationService notificationService;
 
     @PostMapping("/api/withdrawal/{amount}")
     @Transactional
@@ -62,13 +67,30 @@ public class WithdrawalController {
             @PathVariable Long id,
             @PathVariable boolean accept,
             @RequestHeader("Authorization")String jwt) throws Exception {
-        userService.findUserProfileByJwt(jwt);
+        User admin = userService.findUserProfileByJwt(jwt);
 
         Withdrawal withdrawal=withdrawalService.procedWithdrawal(id,accept);
 
         if(!accept){
             Wallet requesterWallet=walletService.getUserWallet(withdrawal.getUser());
             walletService.addBalanceToWallet(requesterWallet, withdrawal.getAmount());
+            notificationService.createNotification(
+                    admin.getId(),
+                    withdrawal.getUser().getId(),
+                    "WITHDRAWAL",
+                    "Withdrawal Declined",
+                    "Your withdrawal request of $" + withdrawal.getAmount() + " was declined and refunded to your wallet.",
+                    BigDecimal.valueOf(withdrawal.getAmount())
+            );
+        } else {
+            notificationService.createNotification(
+                    admin.getId(),
+                    withdrawal.getUser().getId(),
+                    "WITHDRAWAL",
+                    "Withdrawal Approved",
+                    "Your withdrawal request of $" + withdrawal.getAmount() + " has been approved.",
+                    BigDecimal.valueOf(withdrawal.getAmount())
+            );
         }
 
         return new ResponseEntity<>(withdrawal, HttpStatus.OK);
