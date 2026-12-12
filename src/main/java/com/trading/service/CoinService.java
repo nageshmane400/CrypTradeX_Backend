@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.trading.modal.Coin;
 
 import java.util.List;
+import java.util.Map;
 
 public interface CoinService {
     List<Coin> getCoinList(int page) throws Exception;
@@ -17,4 +18,6 @@ public interface CoinService {
     String getTop50CoinsByMarketCapRank();
 
     String getTreadingCoins();
+
+    Map<String, Double> getLivePrices(List<String> coinIds);
 }

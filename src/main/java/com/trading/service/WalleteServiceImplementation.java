@@ -129,5 +129,66 @@ public class WalleteServiceImplementation implements WalletService {
         return wallet;
     }
 
+    @Override
+    @Transactional
+    public Wallet reserveFundsForOrder(Order order, User user) throws WalletException {
+        Wallet wallet = getUserWallet(user);
+        BigDecimal newBalance = wallet.getBalance().subtract(order.getPrice());
+        if (newBalance.compareTo(BigDecimal.ZERO) < 0) {
+            throw new WalletException("Insufficient funds to place this order.");
+        }
+        wallet.setBalance(newBalance);
+        walletRepository.save(wallet);
+
+        WalletTransaction tx = new WalletTransaction();
+        tx.setWallet(wallet);
+        tx.setType(WalletTransactionType.BUY_ASSET);
+        tx.setPurpose("RESERVED " + order.getExecutionType() + " BUY " + order.getOrderItem().getCoin().getId());
+        tx.setDate(LocalDate.now());
+        tx.setTransferId(order.getOrderItem().getCoin().getSymbol());
+        tx.setAmount(-order.getPrice().longValue());
+        walletTransactionRepository.save(tx);
+        return wallet;
+    }
+
+    @Override
+    @Transactional
+    public Wallet refundReservedFunds(Order order) throws WalletException {
+        return creditAmountToWallet(
+                order.getUser(),
+                order.getPrice(),
+                "CANCELLED " + order.getExecutionType() + " BUY " + order.getOrderItem().getCoin().getId(),
+                order.getOrderItem().getCoin().getSymbol(),
+                WalletTransactionType.ADD_MONEY
+        );
+    }
+
+    @Override
+    @Transactional
+    public Wallet creditAmountToWallet(
+            User user,
+            BigDecimal amount,
+            String purpose,
+            String transferId,
+            WalletTransactionType type
+    ) throws WalletException {
+        Wallet wallet = getUserWallet(user);
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return wallet;
+        }
+        wallet.setBalance(wallet.getBalance().add(amount));
+        walletRepository.save(wallet);
+
+        WalletTransaction tx = new WalletTransaction();
+        tx.setWallet(wallet);
+        tx.setType(type);
+        tx.setPurpose(purpose);
+        tx.setDate(LocalDate.now());
+        tx.setTransferId(transferId);
+        tx.setAmount(amount.longValue());
+        walletTransactionRepository.save(tx);
+        return wallet;
+    }
+
 
 }

@@ -17,6 +17,12 @@ public interface AssetService {
 
     Asset updateAsset(Long assetId,double quantity) throws Exception;
 
+    Asset lockAssetQuantity(Long assetId, double quantity) throws Exception;
+
+    Asset unlockAssetQuantity(Long assetId, double quantity) throws Exception;
+
+    void consumeLockedAsset(Long assetId, double quantity, double currentPrice) throws Exception;
+
     Asset findAssetByUserIdAndCoinId(Long userId,String coinId) throws Exception;
 
     void deleteAsset(Long assetId);

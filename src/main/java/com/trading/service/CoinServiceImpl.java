@@ -18,8 +18,11 @@ import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.RestTemplate;
 
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 public class CoinServiceImpl implements CoinService{
@@ -230,5 +233,47 @@ public class CoinServiceImpl implements CoinService{
             // Handle error accordingly
             return null;
         }
+    }
+
+    @Override
+    public Map<String, Double> getLivePrices(List<String> coinIds) {
+        Map<String, Double> prices = new HashMap<>();
+        if (coinIds == null || coinIds.isEmpty()) {
+            return prices;
+        }
+
+        String idsParam = coinIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .collect(Collectors.joining(","));
+        if (idsParam.isEmpty()) {
+            return prices;
+        }
+
+        String url = "https://api.coingecko.com/api/v3/simple/price?ids=" + idsParam + "&vs_currencies=usd";
+        RestTemplate restTemplate = new RestTemplate();
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            if (API_KEY != null && !API_KEY.isBlank()) {
+                headers.set("x-cg-demo-api-key", API_KEY.trim());
+            }
+            HttpEntity<String> entity = new HttpEntity<>(headers);
+            ResponseEntity<String> response = restTemplate.exchange(url, HttpMethod.GET, entity, String.class);
+            JsonNode root = objectMapper.readTree(response.getBody());
+            for (String coinId : coinIds) {
+                JsonNode coinNode = root.path(coinId);
+                if (coinNode.hasNonNull("usd")) {
+                    double livePrice = coinNode.get("usd").asDouble();
+                    prices.put(coinId, livePrice);
+                    coinRepository.findById(coinId).ifPresent(coin -> {
+                        coin.setCurrentPrice(livePrice);
+                        coinRepository.save(coin);
+                    });
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("Error fetching live prices: " + e.getMessage());
+        }
+        return prices;
     }
 }

@@ -66,6 +66,37 @@ public class AssetServiceImplementation implements  AssetService {
     }
 
     @Override
+    public Asset lockAssetQuantity(Long assetId, double quantity) throws Exception {
+        Asset asset = getAssetById(assetId);
+        if (quantity <= 0 || asset.getAvailableQuantity() < quantity) {
+            throw new Exception("Insufficient available asset quantity to lock");
+        }
+        asset.setLockedQuantity(asset.getSafeLockedQuantity() + quantity);
+        return assetRepository.save(asset);
+    }
+
+    @Override
+    public Asset unlockAssetQuantity(Long assetId, double quantity) throws Exception {
+        Asset asset = getAssetById(assetId);
+        double nextLocked = Math.max(0.0, asset.getSafeLockedQuantity() - quantity);
+        asset.setLockedQuantity(nextLocked);
+        return assetRepository.save(asset);
+    }
+
+    @Override
+    public void consumeLockedAsset(Long assetId, double quantity, double currentPrice) throws Exception {
+        Asset asset = getAssetById(assetId);
+        double nextLocked = Math.max(0.0, asset.getSafeLockedQuantity() - quantity);
+        double nextQuantity = Math.max(0.0, asset.getQuantity() - quantity);
+        asset.setLockedQuantity(nextLocked);
+        asset.setQuantity(nextQuantity);
+        Asset saved = assetRepository.save(asset);
+        if (saved.getSafeLockedQuantity() <= 0 && saved.getQuantity() * currentPrice <= 1) {
+            deleteAsset(saved.getId());
+        }
+    }
+
+    @Override
     public Asset findAssetByUserIdAndCoinId(Long userId, String coinId) throws Exception {
         return assetRepository.findByUserIdAndCoinId(userId,coinId);
     }

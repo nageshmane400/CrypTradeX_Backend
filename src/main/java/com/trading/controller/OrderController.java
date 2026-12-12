@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/orders")
@@ -44,12 +45,37 @@ public class OrderController {
     ) throws Exception {
         User user = userSerivce.findUserProfileByJwt(jwt);
         Coin coin =coinService.findById(req.getCoinId());
+        Map<String, Double> live = coinService.getLivePrices(List.of(coin.getId()));
+        if (live.containsKey(coin.getId())) {
+            coin.setCurrentPrice(live.get(coin.getId()));
+        }
 
 
-        Order order = orderService.processOrder(coin,req.getQuantity(),req.getOrderType(),user);
+        Order order = orderService.processOrder(
+                coin,
+                req.getQuantity(),
+                req.getOrderType(),
+                req.getExecutionType(),
+                req.getTargetPrice(),
+                user
+        );
 
         return ResponseEntity.ok(order);
 
+    }
+
+    @PatchMapping("/{orderId}/cancel")
+    public ResponseEntity<Order> cancelOrder(
+            @RequestHeader("Authorization") String jwtToken,
+            @PathVariable Long orderId
+    ) throws Exception {
+        User user = userSerivce.findUserProfileByJwt(jwtToken);
+        Order order = orderService.getOrderById(orderId);
+        if (!order.getUser().getId().equals(user.getId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        Order cancelled = orderService.cancelOrder(orderId);
+        return ResponseEntity.ok(cancelled);
     }
 
     @GetMapping("/{orderId}")

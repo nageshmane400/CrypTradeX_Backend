@@ -20,6 +20,9 @@ public interface WalletService {
 
     public Wallet payOrderPayment(Order order, User user) throws WalletException;
 
+    Wallet reserveFundsForOrder(Order order, User user) throws WalletException;
 
+    Wallet refundReservedFunds(Order order) throws WalletException;
 
+    Wallet creditAmountToWallet(User user, BigDecimal amount, String purpose, String transferId, com.trading.domain.WalletTransactionType type) throws WalletException;
 }

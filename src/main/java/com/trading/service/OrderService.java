@@ -1,11 +1,13 @@
 package com.trading.service;
 
+import com.trading.domain.OrderExecutionType;
 import com.trading.domain.OrderType;
 import com.trading.modal.Coin;
 import com.trading.modal.Order;
 import com.trading.modal.OrderItem;
 import com.trading.modal.User;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public interface OrderService {
@@ -16,13 +18,13 @@ public interface OrderService {
 
     List<Order> getAllOrdersForUser(Long userId, String orderType,String assetSymbol);
 
-    void cancelOrder(Long orderId);
-
-//    Order buyAsset(CreateOrderRequest req, Long userId, String jwt) throws Exception;
+    Order cancelOrder(Long orderId) throws Exception;
 
     Order processOrder(Coin coin, double quantity, OrderType orderType, User user) throws Exception;
 
-//    Order sellAsset(CreateOrderRequest req,Long userId,String jwt) throws Exception;
+    Order processOrder(Coin coin, double quantity, OrderType orderType, OrderExecutionType executionType, BigDecimal targetPrice, User user) throws Exception;
 
+    boolean isOrderTriggered(OrderType orderType, OrderExecutionType executionType, double livePrice, BigDecimal targetPrice);
 
+    Order executePendingOrder(Long orderId, double livePrice) throws Exception;
 }

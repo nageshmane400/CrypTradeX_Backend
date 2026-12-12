@@ -15,7 +15,16 @@ public class Asset {
     private Long id;
 
     private double quantity;
+    private Double lockedQuantity = 0.0;
     private double buyPrice;
+
+    public double getSafeLockedQuantity() {
+        return lockedQuantity != null ? lockedQuantity : 0.0;
+    }
+
+    public double getAvailableQuantity() {
+        return Math.max(0.0, quantity - getSafeLockedQuantity());
+    }
 
     @ManyToOne
     private Coin coin;

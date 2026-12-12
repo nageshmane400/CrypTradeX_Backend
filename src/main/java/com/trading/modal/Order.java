@@ -1,5 +1,6 @@
 package com.trading.modal;
 
+import com.trading.domain.OrderExecutionType;
 import com.trading.domain.OrderStatus;
 import com.trading.domain.OrderType;
 import jakarta.persistence.*;
@@ -26,6 +27,11 @@ public class Order {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private OrderType orderType;
+
+    @Enumerated(EnumType.STRING)
+    private OrderExecutionType executionType = OrderExecutionType.MARKET;
+
+    private BigDecimal targetPrice;
 
     @Column(nullable = false)
     private BigDecimal price;
