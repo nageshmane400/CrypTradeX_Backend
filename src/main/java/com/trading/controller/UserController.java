@@ -8,6 +8,7 @@ import com.trading.modal.User;
 import com.trading.modal.VerificationCode;
 import com.trading.request.ResetPasswordRequest;
 import com.trading.request.UpdatePasswordRequest;
+import com.trading.request.UpdateProfileRequest;
 import com.trading.response.ApiResponse;
 import com.trading.response.AuthResponse;
 import com.trading.service.EmailService;
@@ -48,6 +49,18 @@ public class UserController {
         user.setPassword(null);
 
         return new ResponseEntity<>(user, HttpStatus.ACCEPTED);
+    }
+
+    @PatchMapping("/api/users/profile")
+    public ResponseEntity<User> updateUserProfileHandler(
+            @RequestHeader("Authorization") String jwt,
+            @RequestBody UpdateProfileRequest req) throws UserException {
+
+        User user = userService.findUserProfileByJwt(jwt);
+        User updatedUser = userService.updateUserProfile(user, req);
+        updatedUser.setPassword(null);
+
+        return ResponseEntity.ok(updatedUser);
     }
 
     @GetMapping("/api/users/{userId}")
