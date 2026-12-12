@@ -9,6 +9,7 @@ import java.util.Map;
 public interface CoinService {
     List<Coin> getCoinList(int page) throws Exception;
     String getMarketChart(String coinId,int days) throws Exception;
+    String getOhlcChart(String coinId, int days) throws Exception;
     String getCoinDetails(String coinId) throws JsonProcessingException;
 
     Coin findById(String coinId) throws Exception;

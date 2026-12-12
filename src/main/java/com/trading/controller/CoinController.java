@@ -39,6 +39,14 @@ public class CoinController {
 
     }
 
+    @GetMapping("/{coinId}/ohlc")
+    ResponseEntity<JsonNode> getOhlcChart(@PathVariable String coinId,
+                                          @RequestParam("days") int days) throws Exception {
+        String ohlc = coinService.getOhlcChart(coinId, days);
+        JsonNode jsonNode = objectMapper.readTree(ohlc);
+        return ResponseEntity.ok(jsonNode);
+    }
+
 
     @GetMapping("/search")
     ResponseEntity<JsonNode> searchCoin(@RequestParam("q") String keyword) throws JsonProcessingException {
