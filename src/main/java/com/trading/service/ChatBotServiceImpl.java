@@ -18,8 +18,8 @@ import java.util.Map;
 @Service
 public class ChatBotServiceImpl implements ChatBotService{
 
-    private static final String GEMINI_MODEL_URL =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=";
+    private static final String AI_STUDIO_MODEL_URL =
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
 
     @Value("${gemini.api.key}")
     private String API_KEY;
@@ -29,6 +29,24 @@ public class ChatBotServiceImpl implements ChatBotService{
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    private String cleanApiKey() {
+        if (API_KEY == null) {
+            return "";
+        }
+        return API_KEY.trim().replaceAll("^\"|\"$", "");
+    }
+
+    private ResponseEntity<String> callGemini(JSONObject requestBody) {
+        String key = cleanApiKey();
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("x-goog-api-key", key);
+
+        RestTemplate restTemplate = new RestTemplate();
+        return restTemplate.postForEntity(AI_STUDIO_MODEL_URL, new HttpEntity<>(requestBody.toString(), headers), String.class);
+    }
 
     private double convertToDouble(Object value) {
         if (value == null) {
@@ -118,38 +136,38 @@ public class ChatBotServiceImpl implements ChatBotService{
     }
 
     public FunctionResponse getFunctionResponse(String prompt) {
-        String geminiUrl = GEMINI_MODEL_URL + API_KEY.trim();
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
         JSONObject requestBody = new JSONObject()
                 .put("contents", new JSONArray().put(
-                        new JSONObject().put("parts", new JSONArray().put(
-                                new JSONObject().put("text", prompt)
-                        ))
+                        new JSONObject()
+                                .put("role", "user")
+                                .put("parts", new JSONArray().put(
+                                        new JSONObject().put("text", prompt)
+                                ))
                 ))
                 .put("tools", buildCoinToolsDeclaration());
 
-        RestTemplate restTemplate = new RestTemplate();
-        ResponseEntity<String> response = restTemplate.postForEntity(
-                geminiUrl, new HttpEntity<>(requestBody.toString(), headers), String.class);
+        ResponseEntity<String> response = callGemini(requestBody);
 
         try {
             JsonNode root = objectMapper.readTree(response.getBody());
-            JsonNode part0 = root.path("candidates").path(0).path("content").path("parts").path(0);
-            JsonNode fnCall = part0.path("functionCall");
-            if (!fnCall.isMissingNode() && !fnCall.isNull()) {
-                FunctionResponse res = new FunctionResponse();
-                res.setFunctionName(fnCall.path("name").asText());
-                res.setCurrencyName(fnCall.path("args").path("currencyName").asText());
-                res.setCurrencyData(fnCall.path("args").path("currencyData").asText());
-                return res;
+            JsonNode parts = root.path("candidates").path(0).path("content").path("parts");
+            StringBuilder textFallback = new StringBuilder();
+            for (JsonNode part : parts) {
+                JsonNode fnCall = part.path("functionCall");
+                if (!fnCall.isMissingNode() && !fnCall.isNull()) {
+                    FunctionResponse res = new FunctionResponse();
+                    res.setFunctionName(fnCall.path("name").asText());
+                    res.setCurrencyName(fnCall.path("args").path("currencyName").asText());
+                    res.setCurrencyData(fnCall.path("args").path("currencyData").asText());
+                    return res;
+                }
+                if (part.hasNonNull("text")) {
+                    textFallback.append(part.get("text").asText());
+                }
             }
-            // Fallback when Gemini replies directly with text instead of a tool call
             FunctionResponse fallback = new FunctionResponse();
             fallback.setFunctionName("directText");
-            fallback.setCurrencyData(part0.path("text").asText(""));
+            fallback.setCurrencyData(textFallback.toString());
             return fallback;
         } catch (Exception e) {
             throw new RuntimeException("Failed to parse Gemini response", e);
@@ -158,64 +176,84 @@ public class ChatBotServiceImpl implements ChatBotService{
 
     @Override
     public ApiResponse getCoinDetails(String prompt) {
-        FunctionResponse res = getFunctionResponse(prompt);
-        if ("directText".equals(res.getFunctionName())) {
-            ApiResponse directAns = new ApiResponse();
-            directAns.setMessage(res.getCurrencyData());
-            return directAns;
-        }
-
-        CoinDTO coinInfo = makeApiRequest(res.getCurrencyName());
-        if (coinInfo == null) {
-            ApiResponse notFound = new ApiResponse();
-            notFound.setMessage("Could not retrieve details for " + res.getCurrencyName());
-            return notFound;
-        }
-
-        String geminiUrl = GEMINI_MODEL_URL + API_KEY.trim();
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
-        JSONObject userTurn = new JSONObject()
-                .put("role", "user")
-                .put("parts", new JSONArray().put(new JSONObject().put("text", prompt)));
-
-        JSONObject modelTurn = new JSONObject()
-                .put("role", "model")
-                .put("parts", new JSONArray().put(
-                        new JSONObject().put("functionCall", new JSONObject()
-                                .put("name", "getCoinDetails")
-                                .put("args", new JSONObject()
-                                        .put("currencyName", res.getCurrencyName())
-                                        .put("currencyData", res.getCurrencyData())))
-                ));
-
-        JSONObject functionTurn = new JSONObject()
-                .put("role", "function")
-                .put("parts", new JSONArray().put(
-                        new JSONObject().put("functionResponse", new JSONObject()
-                                .put("name", "getCoinDetails")
-                                .put("response", new JSONObject()
-                                        .put("name", "getCoinDetails")
-                                        .put("content", new JSONObject(coinInfo.toString()))))
-                ));
-
-        JSONObject body = new JSONObject()
-                .put("contents", new JSONArray().put(userTurn).put(modelTurn).put(functionTurn))
+        JSONObject firstRequestBody = new JSONObject()
+                .put("contents", new JSONArray().put(
+                        new JSONObject()
+                                .put("role", "user")
+                                .put("parts", new JSONArray().put(
+                                        new JSONObject().put("text", prompt)
+                                ))
+                ))
                 .put("tools", buildCoinToolsDeclaration());
 
-        RestTemplate restTemplate = new RestTemplate();
-        ResponseEntity<String> response = restTemplate.postForEntity(
-                geminiUrl, new HttpEntity<>(body.toString(), headers), String.class);
+        ResponseEntity<String> firstResponse = callGemini(firstRequestBody);
 
         try {
+            JSONObject firstJson = new JSONObject(firstResponse.getBody());
+            JSONObject modelContent = firstJson.getJSONArray("candidates")
+                    .getJSONObject(0)
+                    .getJSONObject("content");
+            JSONArray parts = modelContent.getJSONArray("parts");
+
+            JSONObject fnCall = null;
+            StringBuilder directText = new StringBuilder();
+            for (int i = 0; i < parts.length(); i++) {
+                JSONObject part = parts.getJSONObject(i);
+                if (part.has("functionCall")) {
+                    fnCall = part.getJSONObject("functionCall");
+                    break;
+                }
+                if (part.has("text")) {
+                    directText.append(part.getString("text"));
+                }
+            }
+
+            if (fnCall == null) {
+                ApiResponse directAns = new ApiResponse();
+                directAns.setMessage(directText.toString());
+                return directAns;
+            }
+
+            String currencyName = fnCall.getJSONObject("args").optString("currencyName", "bitcoin");
+            CoinDTO coinInfo = makeApiRequest(currencyName);
+            if (coinInfo == null) {
+                ApiResponse notFound = new ApiResponse();
+                notFound.setMessage("Could not retrieve details for " + currencyName);
+                return notFound;
+            }
+
+            JSONObject userTurn = new JSONObject()
+                    .put("role", "user")
+                    .put("parts", new JSONArray().put(new JSONObject().put("text", prompt)));
+
+            JSONObject functionTurn = new JSONObject()
+                    .put("role", "function")
+                    .put("parts", new JSONArray().put(
+                            new JSONObject().put("functionResponse", new JSONObject()
+                                    .put("name", fnCall.getString("name"))
+                                    .put("response", new JSONObject()
+                                            .put("name", fnCall.getString("name"))
+                                            .put("content", new JSONObject(coinInfo.toString()))))
+                    ));
+
+            JSONObject body = new JSONObject()
+                    .put("contents", new JSONArray().put(userTurn).put(modelContent).put(functionTurn))
+                    .put("tools", buildCoinToolsDeclaration());
+
+            ResponseEntity<String> response = callGemini(body);
             JsonNode root = objectMapper.readTree(response.getBody());
-            String text = root.path("candidates").path(0).path("content").path("parts").path(0).path("text").asText("");
+            JsonNode finalParts = root.path("candidates").path(0).path("content").path("parts");
+            StringBuilder finalText = new StringBuilder();
+            for (JsonNode part : finalParts) {
+                if (part.hasNonNull("text")) {
+                    finalText.append(part.get("text").asText());
+                }
+            }
             ApiResponse ans = new ApiResponse();
-            ans.setMessage(text);
+            ans.setMessage(finalText.toString());
             return ans;
         } catch (Exception e) {
-            throw new RuntimeException("Failed to parse Gemini final response", e);
+            throw new RuntimeException("Failed to parse Gemini response: " + e.getMessage(), e);
         }
     }
 
@@ -226,22 +264,16 @@ public class ChatBotServiceImpl implements ChatBotService{
 
     @Override
     public String simpleChat(String prompt) {
-        String geminiUrl = GEMINI_MODEL_URL + API_KEY.trim();
-
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-
         JSONObject requestBody = new JSONObject()
                 .put("contents", new JSONArray().put(
-                        new JSONObject().put("parts", new JSONArray().put(
-                                new JSONObject().put("text", prompt)
-                        ))
+                        new JSONObject()
+                                .put("role", "user")
+                                .put("parts", new JSONArray().put(
+                                        new JSONObject().put("text", prompt)
+                                ))
                 ));
 
-        RestTemplate restTemplate = new RestTemplate();
-        ResponseEntity<String> response = restTemplate.postForEntity(
-                geminiUrl, new HttpEntity<>(requestBody.toString(), headers), String.class);
-
+        ResponseEntity<String> response = callGemini(requestBody);
         return response.getBody();
     }
 }
